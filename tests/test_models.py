@@ -54,7 +54,9 @@ def test_build_ordered_probit_structure():
     group_idx = (df["group"] == "B").to_numpy().astype(int)
     model = build_ordered_probit(y, group_idx, n_cats=5)
     names = {rv.name for rv in model.free_RVs}
-    assert names == {"mu", "sigma", "kappa_interior"}
+    # Interior cutpoints are deterministic Dirichlet fractions of the fixed
+    # endpoint interval, so the free RV is the gap vector.
+    assert names == {"mu", "sigma", "kappa_gap"}
     assert "cutpoints" in [v.name for v in model.deterministics]
     _finite_logp(model)
     # The extreme thresholds are fixed at 1.5 and K - 0.5. (The ordered

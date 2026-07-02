@@ -164,13 +164,16 @@ def build_ordered_probit(
         else:
             sigma = pm.HalfNormal("sigma", n_cats, dims="group")
         if n_cats > 3:
-            interior = pm.Normal(
+            # The ordered transform only orders the interior cutpoints among
+            # themselves; a draw could still leave the fixed endpoints and
+            # make the concatenated vector unordered, giving negative category
+            # probabilities. Place the interior cutpoints as cumulative
+            # Dirichlet fractions of the (k_lo, k_hi) interval instead, which
+            # keeps k_lo < interior_1 < ... < k_hi by construction.
+            gap = pm.Dirichlet("kappa_gap", a=np.ones(n_cats - 2))
+            interior = pm.Deterministic(
                 "kappa_interior",
-                (k_lo + k_hi) / 2,
-                n_cats,
-                shape=n_cats - 3,
-                transform=ordered,
-                initval=np.linspace(k_lo, k_hi, n_cats - 1)[1:-1],
+                k_lo + (k_hi - k_lo) * pt.cumsum(gap)[:-1],
             )
             cutpoints = pm.Deterministic(
                 "cutpoints",
