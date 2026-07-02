@@ -1,0 +1,75 @@
+# Lint, unit tests, MCMC validation, and headless execution of all notebooks.
+# GitHub Actions sets CI=true, which switches the notebooks and the numeric
+# tests to reduced MCMC settings (draws=500, tune=500, chains=2).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests
+        run: pytest -q
+
+  numeric:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Truth recovery and sign reversal (MCMC)
+        run: pytest -q -m numeric -o addopts=""
+
+  notebooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      # The BIG5 zip is about 2 MB; caching avoids hitting the upstream
+      # server on every run. Notebooks 01, 02 and 04 need no download.
+      - name: Cache downloaded datasets
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: datasets-big5-v1
+
+      - name: Download datasets (notebooks fall back to synthetic data if this fails)
+        continue-on-error: true
+        run: python scripts/download_data.py
+
+      - name: Execute notebooks
+        run: |
+          for nb in notebooks/*.ipynb; do
+            jupyter nbconvert --to notebook --execute --inplace "$nb"
+          done
